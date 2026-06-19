@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { auth, db, googleProvider, signInWithPopup, onAuthStateChanged, doc, getDoc, setDoc, onSnapshot } from './lib/firebase';
+import { auth, db, googleProvider, signInWithPopup, onAuthStateChanged, doc, getDoc, setDoc, onSnapshot, updateDoc, handleFirestoreError, OperationType } from './lib/firebase';
 import { Button } from '@/components/ui/button';
 import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'sonner';
-import { Timer, ShoppingBag, Brain, Trophy, LogOut, Sparkles, BookOpen, Droplets, Leaf, TreePine, Trees, Waves, LayoutGrid, HelpCircle, DoorOpen, Volume2 } from 'lucide-react';
+import { Timer, ShoppingBag, Brain, Trophy, LogOut, Sparkles, BookOpen, Droplets, Leaf, TreePine, Trees, Waves, LayoutGrid, HelpCircle, DoorOpen, Volume2, Menu, X } from 'lucide-react';
 import AppStudyTimer from './components/AppStudyTimer';
 import AppShop from './components/AppShop';
 import AppAIAssistant from './components/AppAIAssistant';
@@ -17,7 +17,8 @@ import AppRoom from './components/AppRoom';
 import AppHomePage from './components/AppHomePage';
 import AppGlobalTimerBar from './components/AppGlobalTimerBar';
 import { motion, AnimatePresence } from 'motion/react';
-import { updateDoc } from 'firebase/firestore';
+import AppPlannerHub from './components/AppPlannerHub';
+import AppMiniCompanion from './components/AppMiniCompanion';
 
 const natureImages = [
   'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?q=80&w=1920&auto=format&fit=crop',
@@ -43,6 +44,7 @@ export default function App() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [currentRoomId, setCurrentRoomId] = useState<string | null>(null);
   const [isAppStarted, setIsAppStarted] = useState(false);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (!userData?.theme || userData.theme === 'default') {
@@ -83,43 +85,102 @@ export default function App() {
       toast.success(`Theme updated to ${theme}`);
     } catch (error) {
       toast.error('Failed to update theme');
+      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}`);
     }
   };
+
+  useEffect(() => {
+    const handleTabChange = (e: Event) => {
+      const customEvent = e as CustomEvent<string>;
+      if (customEvent.detail === 'planner') {
+        setActiveTab('planner');
+        setIsAppStarted(true);
+      }
+    };
+    window.addEventListener('change_tab', handleTabChange);
+    return () => window.removeEventListener('change_tab', handleTabChange);
+  }, []);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         setUser(user);
         const userRef = doc(db, 'users', user.uid);
-        const userSnap = await getDoc(userRef);
-        if (!userSnap.exists()) {
-          const initialData = { 
-            uid: user.uid, 
-            displayName: user.displayName, 
-            photoURL: user.photoURL, 
-            points: 0, 
-            totalStudyTime: 0, 
-            character: { base: 'bear', hat: 'none', outfit: 'none', accessory: 'none' }, 
-            inventory: ['bear'], 
-            theme: 'default',
-            learningStyle: 'readWrite', // Default to text style
-            hasSeenTutorial: false 
-          };
-          await setDoc(userRef, initialData);
-          setUserData(initialData);
-          setShowTutorial(true);
-        } else {
-          const data = userSnap.data();
-          if (!data.hasSeenTutorial) {
-            setShowTutorial(true);
+        try {
+          const userSnap = await getDoc(userRef);
+          if (!userSnap.exists()) {
+            const initialData = { 
+              uid: user.uid, 
+              displayName: user.displayName, 
+              photoURL: user.photoURL, 
+              points: 0, 
+              totalStudyTime: 0, 
+              character: { base: 'bear', hat: 'none', outfit: 'none', accessory: 'none' }, 
+              inventory: ['bear'], 
+              theme: 'default',
+              learningStyle: 'readWrite', // Default to text style
+              hasSeenTutorial: false 
+            };
+            try {
+              await setDoc(userRef, initialData);
+              setUserData(initialData);
+              setShowTutorial(true);
+            } catch (createError) {
+              handleFirestoreError(createError, OperationType.CREATE, `users/${user.uid}`);
+            }
+          } else {
+            const data = userSnap.data();
+            if (!data.hasSeenTutorial) {
+              setShowTutorial(true);
+            }
+            onSnapshot(userRef, (doc) => { 
+              setUserData(doc.data()); 
+            }, (error) => {
+              handleFirestoreError(error, OperationType.GET, `users/${user.uid}`);
+            });
           }
-          onSnapshot(userRef, (doc) => { setUserData(doc.data()); });
+        } catch (fetchError) {
+          handleFirestoreError(fetchError, OperationType.GET, `users/${user.uid}`);
         }
-      } else { setUser(null); setUserData(null); }
+      } else { 
+        setUser(null); 
+        setUserData(null); 
+      }
       setLoading(false);
     });
     return () => unsubscribe();
   }, []);
+
+  // One-click invite link bypass integration
+  useEffect(() => {
+    if (user && userData) {
+      const params = new URLSearchParams(window.location.search);
+      const queryRoomId = params.get('room');
+      const token = params.get('token');
+      
+      const pathParts = window.location.pathname.split('/');
+      let pathRoomId = null;
+      if (pathParts[1] === 'room' && pathParts[2]) {
+        pathRoomId = pathParts[2];
+      }
+      
+      const finalRoomId = pathRoomId || queryRoomId;
+      if (finalRoomId && token) {
+        // Save the token so AppLobby and other logic can verify bypass
+        sessionStorage.setItem(`invite_token_${finalRoomId}`, token);
+        
+        // Navigate there
+        setActiveTab('rooms');
+        setCurrentRoomId(finalRoomId);
+        setIsAppStarted(true);
+        toast.success("Joined room via invite link!");
+        
+        // Clean URL to keep state pristine
+        const newUrl = window.location.origin + '/';
+        window.history.replaceState({}, document.title, newUrl);
+      }
+    }
+  }, [user, userData]);
 
   const handleLogin = async () => { try { await signInWithPopup(auth, googleProvider); toast.success('Logged in!'); } catch (error) { toast.error('Login failed'); } };
   const handleLogout = () => { auth.signOut(); toast.info('Logged out'); };
@@ -135,6 +196,7 @@ export default function App() {
       });
     } catch (e) {
       console.error("Error updating tutorial state", e);
+      handleFirestoreError(e, OperationType.UPDATE, `users/${user.uid}`);
     }
   };
 
@@ -194,7 +256,10 @@ export default function App() {
             <AppLogo size="lg" />
           </motion.div>
         </div>
-        <h1 className={`mb-4 text-5xl md:text-6xl font-black tracking-tight ${userData?.theme === 'ocean' ? 'text-white' : 'text-slate-900'}`}>
+        <h1 
+          className={`mb-10 text-6xl md:text-7xl font-black tracking-tight pb-4 ${userData?.theme === 'ocean' ? 'text-white' : 'text-slate-900'} leading-normal`}
+          style={{ fontFamily: '"WS Paradose", "Cormorant Garamond", "Playfair Display", serif', fontWeight: 950 }}
+        >
           The Learning Lab
         </h1>
         <p className={`mb-10 text-xl font-medium ${userData?.theme === 'ocean' ? 'text-blue-100' : 'text-slate-500'}`}>
@@ -234,28 +299,48 @@ export default function App() {
       {renderBackground()}
 
       {/* Back to Home Button in Sidebar */}
-      <aside className="w-64 bg-card/90 backdrop-blur-md border-r border-border flex flex-col relative z-20 shadow-xl shadow-slate-200/20 overflow-y-auto scrollbar-thin">
+      {mobileSidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-stone-900/60 backdrop-blur-xs z-40 md:hidden"
+          onClick={() => setMobileSidebarOpen(false)}
+        />
+      )}
+      <aside className={`fixed md:static inset-y-0 left-0 w-64 bg-card/90 backdrop-blur-md border-r border-border flex flex-col z-50 md:z-20 shadow-xl shadow-slate-205/20 overflow-y-auto scrollbar-thin transition-transform duration-300 ${mobileSidebarOpen ? 'translate-x-0 font-sans' : '-translate-x-full md:translate-x-0 font-sans'}`}>
         <div className="p-6 border-b border-border flex flex-col gap-4">
-          <div className="flex items-center gap-3">
-            <AppLogo size="sm" />
-            <span className="text-xl font-bold tracking-tight">The Lab</span>
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <AppLogo size="sm" />
+              <span className="text-xl font-bold tracking-tight">The Lab</span>
+            </div>
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              className="md:hidden rounded-full" 
+              onClick={() => setMobileSidebarOpen(false)}
+            >
+              <X className="w-5 h-5 text-slate-500" />
+            </Button>
           </div>
           <Button 
             variant="outline" 
             size="sm" 
-            onClick={() => setIsAppStarted(false)} 
+            onClick={() => {
+              setIsAppStarted(false);
+              setMobileSidebarOpen(false);
+            }} 
             className="w-full justify-start text-[10px] uppercase tracking-widest font-black text-slate-400 hover:text-indigo-600 rounded-xl hover:bg-slate-50 border-slate-100"
           >
             ← Leave Lab
           </Button>
         </div>
         <nav className="flex-1 px-4 py-4 space-y-1">
-          <SidebarItem id="tut-timer" icon={<Timer />} label="Focus Timer" active={activeTab === 'timer'} onClick={() => setActiveTab('timer')} />
-          <SidebarItem id="tut-rooms" icon={<DoorOpen />} label="Study Rooms" active={activeTab === 'rooms'} onClick={() => setActiveTab('rooms')} />
-          <SidebarItem id="tut-ai" icon={<Brain />} label="AI Assistant" active={activeTab === 'ai'} onClick={() => setActiveTab('ai')} />
-          <SidebarItem id="tut-materials" icon={<BookOpen />} label="Study Materials" active={activeTab === 'materials'} onClick={() => setActiveTab('materials')} />
-          <SidebarItem id="tut-shop" icon={<ShoppingBag />} label="Quest Shop" active={activeTab === 'shop'} onClick={() => setActiveTab('shop')} />
-          <SidebarItem id="tut-leaderboard" icon={<Trophy />} label="Leaderboard" active={activeTab === 'leaderboard'} onClick={() => setActiveTab('leaderboard')} />
+          <SidebarItem id="tut-timer" icon={<Timer />} label="Focus Timer" active={activeTab === 'timer'} onClick={() => { setActiveTab('timer'); setMobileSidebarOpen(false); }} />
+          <SidebarItem id="tut-rooms" icon={<DoorOpen />} label="Study Rooms" active={activeTab === 'rooms'} onClick={() => { setActiveTab('rooms'); setMobileSidebarOpen(false); }} />
+          <SidebarItem id="tut-planner" icon={<Sparkles />} label="Productive Planner" active={activeTab === 'planner'} onClick={() => { setActiveTab('planner'); setMobileSidebarOpen(false); }} />
+          <SidebarItem id="tut-ai" icon={<Brain />} label="AI Assistant" active={activeTab === 'ai'} onClick={() => { setActiveTab('ai'); setMobileSidebarOpen(false); }} />
+          <SidebarItem id="tut-materials" icon={<BookOpen />} label="Study Strategy" active={activeTab === 'materials'} onClick={() => { setActiveTab('materials'); setMobileSidebarOpen(false); }} />
+          <SidebarItem id="tut-shop" icon={<ShoppingBag />} label="Quest Shop" active={activeTab === 'shop'} onClick={() => { setActiveTab('shop'); setMobileSidebarOpen(false); }} />
+          <SidebarItem id="tut-leaderboard" icon={<Trophy />} label="Leaderboard" active={activeTab === 'leaderboard'} onClick={() => { setActiveTab('leaderboard'); setMobileSidebarOpen(false); }} />
         </nav>
         
         <div id="tut-theme" className="px-4 py-4 border-t border-border space-y-4">
@@ -322,31 +407,58 @@ export default function App() {
           </div>
         </div>
       </aside>
-      <main className="flex-1 overflow-y-auto p-8 relative z-10">
-        <AnimatePresence mode="wait">
-          <motion.div key={activeTab + (activeTab === 'rooms' ? currentRoomId : '')} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.2 }}>
-            {activeTab === 'timer' && <AppStudyTimer userData={userData} />}
-            {activeTab === 'rooms' && (
-              currentRoomId ? (
-                <AppRoom 
-                  roomId={currentRoomId} 
-                  userData={userData} 
-                  onLeave={() => setCurrentRoomId(null)} 
-                />
-              ) : (
-                <AppLobby 
-                  userData={userData} 
-                  onJoinRoom={(id) => setCurrentRoomId(id)} 
-                />
-              )
-            )}
-            {activeTab === 'ai' && <AppAIAssistant userData={userData} />}
-            {activeTab === 'materials' && <AppStudyMaterials userData={userData} />}
-            {activeTab === 'shop' && <AppShop userData={userData} />}
-            {activeTab === 'leaderboard' && <AppLeaderboard currentUserId={user.uid} />}
-          </motion.div>
-        </AnimatePresence>
-      </main>
+
+      {/* Main Content Pane */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden relative z-10">
+        {/* Mobile Header with Hamburger Menu */}
+        <header className="md:hidden flex items-center justify-between px-4 py-3 bg-white/80 backdrop-blur-md border-b border-slate-100 shrink-0">
+          <div className="flex items-center gap-2">
+            <AppLogo size="sm" />
+            <span className="text-base font-black tracking-tight text-slate-800">The Lab</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] bg-indigo-50 text-indigo-600 border border-indigo-100 px-2 py-0.5 rounded-lg font-black">
+              ★ {userData?.points || 0} PTS
+            </span>
+            <Button 
+              variant="ghost" 
+              size="icon" 
+              onClick={() => setMobileSidebarOpen(true)}
+              className="rounded-xl h-10 w-10 text-slate-600 hover:text-indigo-600 hover:bg-indigo-50"
+            >
+              <Menu className="w-5 h-5" />
+            </Button>
+          </div>
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-4 sm:p-8">
+          <AnimatePresence mode="wait">
+            <motion.div key={activeTab + (activeTab === 'rooms' ? currentRoomId : '')} initial={{ opacity: 0, x: 10 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -10 }} transition={{ duration: 0.2 }}>
+              {activeTab === 'timer' && <AppStudyTimer userData={userData} />}
+              {activeTab === 'rooms' && (
+                currentRoomId ? (
+                  <AppRoom 
+                    roomId={currentRoomId} 
+                    userData={userData} 
+                    onLeave={() => setCurrentRoomId(null)} 
+                  />
+                ) : (
+                  <AppLobby 
+                    userData={userData} 
+                    onJoinRoom={(id) => setCurrentRoomId(id)} 
+                  />
+                )
+              )}
+              {activeTab === 'ai' && <AppAIAssistant userData={userData} />}
+              {activeTab === 'materials' && <AppStudyMaterials userData={userData} />}
+              {activeTab === 'shop' && <AppShop userData={userData} />}
+              {activeTab === 'leaderboard' && <AppLeaderboard currentUserId={user.uid} userData={userData} />}
+              {activeTab === 'planner' && <AppPlannerHub />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </div>
+      {userData && <AppMiniCompanion />}
       <Toaster position="top-right" />
       <AnimatePresence>
         {isAppStarted && userData?.activeTimer && (
@@ -365,7 +477,7 @@ export default function App() {
 function SidebarItem({ icon, label, active, onClick, id }: { icon: React.ReactNode, label: string, active: boolean, onClick: () => void, id?: string }) {
   return (
     <button id={id} onClick={onClick} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all ${active ? 'bg-brand-50 text-primary shadow-sm ring-1 ring-brand-50' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'}`}>
-      {React.cloneElement(icon as React.ReactElement, { className: 'h-5 w-5' })}
+      {React.cloneElement(icon as React.ReactElement<any>, { className: 'h-5 w-5' })}
       {label}
     </button>
   );

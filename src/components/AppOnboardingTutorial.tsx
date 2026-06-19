@@ -143,7 +143,7 @@ export default function AppOnboardingTutorial({ onComplete }: AppOnboardingTutor
                 <div className="p-2 bg-primary/10 rounded-xl mb-2">
                   {steps[currentStep].icon}
                 </div>
-                <Button variant="ghost" size="icon" onClick={onComplete} className="text-slate-400 hover:text-slate-600 h-8 w-8">
+                <Button variant="ghost" size="icon" onClick={() => onComplete()} className="text-slate-400 hover:text-slate-600 h-8 w-8">
                   <X className="h-4 w-4" />
                 </Button>
               </div>

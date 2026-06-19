@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Play, Pause, RotateCcw, Brain, Sparkles, Leaf, Droplets } from 'lucide-react';
-import { db, doc, updateDoc, addDoc, collection, serverTimestamp, setDoc } from '../lib/firebase';
+import { db, doc, updateDoc, addDoc, collection, serverTimestamp, setDoc, handleFirestoreError, OperationType } from '../lib/firebase';
 import { toast } from 'sonner';
 import { getMotivationalMessage, generateSessionSummary, SessionSummary } from '../lib/gemini';
 import confetti from 'canvas-confetti';
@@ -56,12 +56,16 @@ export default function AppStudyTimer({ userData }: { userData: any }) {
   useEffect(() => {
     if (!userData) return;
     const saveTimerData = async () => {
-       const userRef = doc(db, 'users', userData.uid);
-       await updateDoc(userRef, {
-         'activeTimer.topic': topic,
-         'activeTimer.materials': materials,
-         'activeTimer.studyMode': studyMode
-       });
+       try {
+         const userRef = doc(db, 'users', userData.uid);
+         await updateDoc(userRef, {
+           'activeTimer.topic': topic,
+           'activeTimer.materials': materials,
+           'activeTimer.studyMode': studyMode
+         });
+       } catch (error) {
+         handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+       }
     };
     const timeout = setTimeout(saveTimerData, 1000);
     return () => clearTimeout(timeout);
@@ -72,26 +76,30 @@ export default function AppStudyTimer({ userData }: { userData: any }) {
     if (!userData) return;
 
     const secs = mins * 60;
-    const userRef = doc(db, 'users', userData.uid);
-    
-    const updatePayload: any = {
-      'activeTimer.isRunning': false,
-      'activeTimer.remainingSecondsAtPause': secs,
-      'activeTimer.initialSeconds': secs,
-      'activeTimer.targetEndTime': null
-    };
+    try {
+      const userRef = doc(db, 'users', userData.uid);
+      
+      const updatePayload: any = {
+        'activeTimer.isRunning': false,
+        'activeTimer.remainingSecondsAtPause': secs,
+        'activeTimer.initialSeconds': secs,
+        'activeTimer.targetEndTime': null
+      };
 
-    if (mode === 'study') {
-      setStudyMinutes(mins);
-      updatePayload['activeTimer.studyMinutes'] = mins;
-    } else {
-      setBreakMinutes(mins);
-      updatePayload['activeTimer.breakMinutes'] = mins;
+      if (mode === 'study') {
+        setStudyMinutes(mins);
+        updatePayload['activeTimer.studyMinutes'] = mins;
+      } else {
+        setBreakMinutes(mins);
+        updatePayload['activeTimer.breakMinutes'] = mins;
+      }
+
+      setInitialTime(secs);
+      setTimeLeft(secs);
+      await updateDoc(userRef, updatePayload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
     }
-
-    setInitialTime(secs);
-    setTimeLeft(secs);
-    await updateDoc(userRef, updatePayload);
   };
 
   useEffect(() => {
@@ -119,25 +127,29 @@ export default function AppStudyTimer({ userData }: { userData: any }) {
     const userRef = doc(db, 'users', userData.uid);
     const now = Date.now();
 
-    if (isActive) {
-        // Pause
-        await updateDoc(userRef, {
-            'activeTimer.isRunning': false,
-            'activeTimer.remainingSecondsAtPause': timeLeft,
-            'activeTimer.targetEndTime': null
-        });
-    } else {
-        // Start/Resume
-        await updateDoc(userRef, {
-            'activeTimer.isRunning': true,
-            'activeTimer.targetEndTime': now + (timeLeft * 1000),
-            'activeTimer.mode': mode,
-            'activeTimer.initialSeconds': initialTime,
-            'activeTimer.topic': topic,
-            'activeTimer.materials': materials
-        });
+    try {
+      if (isActive) {
+          // Pause
+          await updateDoc(userRef, {
+              'activeTimer.isRunning': false,
+              'activeTimer.remainingSecondsAtPause': timeLeft,
+              'activeTimer.targetEndTime': null
+          });
+      } else {
+          // Start/Resume
+          await updateDoc(userRef, {
+              'activeTimer.isRunning': true,
+              'activeTimer.targetEndTime': now + (timeLeft * 1000),
+              'activeTimer.mode': mode,
+              'activeTimer.initialSeconds': initialTime,
+              'activeTimer.topic': topic,
+              'activeTimer.materials': materials
+          });
+      }
+      setIsActive(!isActive);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
     }
-    setIsActive(!isActive);
   };
 
   const handleTimerComplete = async () => {
@@ -150,30 +162,42 @@ export default function AppStudyTimer({ userData }: { userData: any }) {
       const pointsEarned = Math.floor(initialTime / 60) + (studyMode === 'friend' ? 50 : 0) + (initialTime >= 45 * 60 ? 25 : 0);
       const studyTime = initialTime;
       
-      await updateDoc(userRef, { 
-        points: (userData.points || 0) + pointsEarned, 
-        totalStudyTime: (userData.totalStudyTime || 0) + studyTime,
-        'activeTimer.isRunning': false,
-        'activeTimer.remainingSecondsAtPause': 0,
-        'activeTimer.targetEndTime': null
-      });
+      try {
+        await updateDoc(userRef, { 
+          points: (userData.points || 0) + pointsEarned, 
+          totalStudyTime: (userData.totalStudyTime || 0) + studyTime,
+          'activeTimer.isRunning': false,
+          'activeTimer.remainingSecondsAtPause': 0,
+          'activeTimer.targetEndTime': null
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+      }
 
-      await addDoc(collection(db, 'users', userData.uid, 'sessions'), { 
-        userId: userData.uid, 
-        startTime: serverTimestamp(), 
-        duration: studyTime / 60, 
-        pointsEarned, 
-        topic: topic || 'General Study',
-        materials: materials || 'None specified',
-        mode: studyMode
-      });
+      try {
+        await addDoc(collection(db, 'users', userData.uid, 'sessions'), { 
+          userId: userData.uid, 
+          startTime: serverTimestamp(), 
+          duration: studyTime / 60, 
+          pointsEarned, 
+          topic: topic || 'General Study',
+          materials: materials || 'None specified',
+          mode: studyMode
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `users/${userData.uid}/sessions`);
+      }
 
-      const leaderboardRef = doc(db, 'leaderboard', userData.uid);
-      await setDoc(leaderboardRef, { 
-        displayName: userData.displayName, 
-        photoURL: userData.photoURL, 
-        totalStudyTime: (userData.totalStudyTime || 0) + studyTime 
-      }, { merge: true });
+      try {
+        const leaderboardRef = doc(db, 'leaderboard', userData.uid);
+        await setDoc(leaderboardRef, { 
+          displayName: userData.displayName, 
+          photoURL: userData.photoURL, 
+          totalStudyTime: (userData.totalStudyTime || 0) + studyTime 
+        }, { merge: true });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `leaderboard/${userData.uid}`);
+      }
       
       confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
       
@@ -205,19 +229,27 @@ export default function AppStudyTimer({ userData }: { userData: any }) {
       }
 
       setMode('break'); setTimeLeft(breakMinutes * 60); setInitialTime(breakMinutes * 60);
-      await updateDoc(userRef, {
-        'activeTimer.mode': 'break',
-        'activeTimer.initialSeconds': breakMinutes * 60,
-        'activeTimer.remainingSecondsAtPause': breakMinutes * 60
-      });
+      try {
+        await updateDoc(userRef, {
+          'activeTimer.mode': 'break',
+          'activeTimer.initialSeconds': breakMinutes * 60,
+          'activeTimer.remainingSecondsAtPause': breakMinutes * 60
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+      }
     } else {
       toast.info("Break finished. Start study?");
       setMode('study'); setTimeLeft(studyMinutes * 60); setInitialTime(studyMinutes * 60);
-      await updateDoc(userRef, {
-        'activeTimer.mode': 'study',
-        'activeTimer.initialSeconds': studyMinutes * 60,
-        'activeTimer.remainingSecondsAtPause': studyMinutes * 60
-      });
+      try {
+        await updateDoc(userRef, {
+          'activeTimer.mode': 'study',
+          'activeTimer.initialSeconds': studyMinutes * 60,
+          'activeTimer.remainingSecondsAtPause': studyMinutes * 60
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+      }
     }
   };
 
@@ -225,17 +257,20 @@ export default function AppStudyTimer({ userData }: { userData: any }) {
     setTopic('');
     setMaterials('');
     if (!userData) return;
-    const userRef = doc(db, 'users', userData.uid);
-    await updateDoc(userRef, {
-      'activeTimer.topic': '',
-      'activeTimer.materials': ''
-    });
-    toast.info("Details cleared.");
+    try {
+      const userRef = doc(db, 'users', userData.uid);
+      await updateDoc(userRef, {
+        'activeTimer.topic': '',
+        'activeTimer.materials': ''
+      });
+      toast.info("Details cleared.");
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+    }
   };
 
   const resetTimer = async () => { 
     if (!userData) return;
-    const userRef = doc(db, 'users', userData.uid);
     const targetMins = mode === 'study' ? studyMinutes : breakMinutes;
     const secs = targetMins * 60;
     
@@ -243,12 +278,17 @@ export default function AppStudyTimer({ userData }: { userData: any }) {
     setTimeLeft(secs);
     setInitialTime(secs);
 
-    await updateDoc(userRef, {
-        'activeTimer.isRunning': false,
-        'activeTimer.remainingSecondsAtPause': secs,
-        'activeTimer.targetEndTime': null,
-        'activeTimer.initialSeconds': secs
-    });
+    try {
+      const userRef = doc(db, 'users', userData.uid);
+      await updateDoc(userRef, {
+          'activeTimer.isRunning': false,
+          'activeTimer.remainingSecondsAtPause': secs,
+          'activeTimer.targetEndTime': null,
+          'activeTimer.initialSeconds': secs
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+    }
   };
   const formatTime = (seconds: number) => { const mins = Math.floor(seconds / 60); const secs = seconds % 60; return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`; };
   const progress = ((initialTime - timeLeft) / initialTime) * 100;

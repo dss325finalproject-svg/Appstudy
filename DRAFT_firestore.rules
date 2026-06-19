@@ -64,6 +64,12 @@ service cloud.firestore {
              data.timeSpent is number;
     }
 
+    function isValidRoomMessage(data) {
+      return data.userId == request.auth.uid &&
+             data.userName is string && data.userName.size() > 0 &&
+             data.text is string && data.text.size() > 0 && data.text.size() <= 1000;
+    }
+
     // ===============================================================
     // Collection Match Blocks
     // ===============================================================
@@ -103,6 +109,12 @@ service cloud.firestore {
         allow list: if isSignedIn();
         allow create, update: if isValidId(memberId) && isOwner(memberId) && isValidRoomMember(incoming());
         allow delete: if isValidId(memberId) && isOwner(memberId);
+      }
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+        allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
       }
     }
 

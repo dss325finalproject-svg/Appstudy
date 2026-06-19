@@ -9,7 +9,7 @@ import { GoogleGenAI } from "@google/genai";
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
 
-import { db, doc, updateDoc } from '../lib/firebase';
+import { db, doc, updateDoc, handleFirestoreError, OperationType } from '../lib/firebase';
 import { useEffect } from 'react';
 
 export default function AppStudyMaterials({ userData }: { userData: any }) {
@@ -31,12 +31,16 @@ export default function AppStudyMaterials({ userData }: { userData: any }) {
   useEffect(() => {
     if (!userData) return;
     const saveProgress = async () => {
-      const userRef = doc(db, 'users', userData.uid);
-      await updateDoc(userRef, {
-        'studyPlanData.topic': topic,
-        'studyPlanData.content': content,
-        'studyPlanData.studyPlan': studyPlan
-      });
+      try {
+        const userRef = doc(db, 'users', userData.uid);
+        await updateDoc(userRef, {
+          'studyPlanData.topic': topic,
+          'studyPlanData.content': content,
+          'studyPlanData.studyPlan': studyPlan
+        });
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+      }
     };
     const timeout = setTimeout(saveProgress, 800);
     return () => clearTimeout(timeout);
@@ -47,13 +51,17 @@ export default function AppStudyMaterials({ userData }: { userData: any }) {
     setContext('');
     setStudyPlan(null);
     if (!userData) return;
-    const userRef = doc(db, 'users', userData.uid);
-    await updateDoc(userRef, {
-      'studyPlanData.topic': '',
-      'studyPlanData.content': '',
-      'studyPlanData.studyPlan': null
-    });
-    toast.info("Plan reset.");
+    try {
+      const userRef = doc(db, 'users', userData.uid);
+      await updateDoc(userRef, {
+        'studyPlanData.topic': '',
+        'studyPlanData.content': '',
+        'studyPlanData.studyPlan': null
+      });
+      toast.info("Plan reset.");
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
+    }
   };
 
   const handleAnalyze = async () => {

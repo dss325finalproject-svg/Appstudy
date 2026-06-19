@@ -29,7 +29,7 @@ export default function AppHowItWorks({ onDismiss }: { onDismiss?: () => void })
     {
       icon: <BookOpen className="h-6 w-6 text-emerald-500" />,
       title: "Study Strategy",
-      description: "Upload your notes to 'Study Materials'. Our AI analyzes your content to create a personalized study strategy tailored just for you."
+      description: "Upload your notes to 'Study Strategy'. Our AI analyzes your content to create a personalized study strategy tailored just for you."
     },
     {
       icon: <Trophy className="h-6 w-6 text-yellow-500" />,

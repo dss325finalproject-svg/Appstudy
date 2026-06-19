@@ -66,7 +66,8 @@ export default function AppHomePage({ userData, onEnterLab, onStartTutorial }: A
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="text-6xl md:text-8xl font-black tracking-tight mb-6 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-800 bg-clip-text text-transparent"
+          className="text-7xl md:text-9xl font-black tracking-tight mb-12 pb-4 bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-800 bg-clip-text text-transparent leading-normal"
+          style={{ fontFamily: '"WS Paradose", "Cormorant Garamond", "Playfair Display", serif', fontWeight: 950 }}
         >
           The Learning Lab
         </motion.h1>

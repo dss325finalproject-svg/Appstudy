@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { SessionSummary, QuizQuestion } from '../lib/gemini';
-import { db, doc, updateDoc, increment, collection, query, orderBy, limit, getDocs } from '../lib/firebase';
+import { db, doc, updateDoc, increment, collection, query, orderBy, limit, getDocs, handleFirestoreError, OperationType } from '../lib/firebase';
 import { toast } from 'sonner';
 
 interface AppSessionSummaryProps {
@@ -64,6 +64,7 @@ export default function AppSessionSummary({
         setHistory(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
       } catch (err) {
         console.error("Error fetching session history", err);
+        handleFirestoreError(err, OperationType.LIST, `users/${userData.uid}/sessions`);
       }
     };
     if (showResults) fetchHistory();
@@ -106,6 +107,7 @@ export default function AppSessionSummary({
       onClose();
     } catch (error) {
       toast.error("Failed to save progress.");
+      handleFirestoreError(error, OperationType.UPDATE, `users/${userData.uid}`);
     } finally {
       setIsSaving(false);
     }
@@ -233,7 +235,7 @@ export default function AppSessionSummary({
                     <BookOpen className="w-8 h-8 text-emerald-500" />
                   </div>
                   <h4 className="text-lg font-bold text-slate-700 mb-2">Check retention</h4>
-                  <p className="text-slate-400 text-sm mb-6">Answer {summary.quiz.length} questions from your study material.</p>
+                  <p className="text-slate-400 text-sm mb-6">Answer {summary.quiz.length} questions from your study strategy.</p>
                   <Button className="rounded-full bg-emerald-500 hover:bg-emerald-600 px-8">Start quiz</Button>
                 </CardContent>
               </Card>

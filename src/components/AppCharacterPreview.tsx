@@ -9,6 +9,9 @@ interface CharacterProps {
     hat: string; 
     outfit: string; 
     accessory: string;
+    headwear?: string;
+    eyewear?: string;
+    neckwear?: string;
     expression?: ExpressionType;
   }; 
   size?: 'sm' | 'md' | 'lg'; 
@@ -88,6 +91,12 @@ export default function AppCharacterPreview({ character, size = 'md', expression
             <AppAnimalFigure 
               type={animalType} 
               expression={currentExpression}
+              headwear={character?.headwear}
+              eyewear={character?.eyewear}
+              neckwear={character?.neckwear}
+              hat={character?.hat}
+              outfit={character?.outfit}
+              accessory={character?.accessory}
               className="w-full h-full drop-shadow-xl"
             />
           </motion.div>
@@ -96,41 +105,56 @@ export default function AppCharacterPreview({ character, size = 'md', expression
 
       {/* Accessories */}
       <AnimatePresence>
-        {character?.hat && character.hat !== 'none' && (
-          <motion.div 
-            initial={{ scale: 0, y: 20 }} 
-            animate={{ scale: 1, y: size === 'sm' ? -25 : -50 }} 
-            className="absolute z-20 top-1/2"
-          >
-            <div className={`${getItemColor(character.hat, 'hat')} p-1.5 rounded-xl border-2 border-white shadow-lg`}>
-              {getItemIcon(character.hat, 'hat')}
-            </div>
-          </motion.div>
-        )}
+        {(() => {
+          const VECTORS = [
+            'sprout_leaf', 'strawberry_beret', 'frog_bucket_hat', 'sleepy_nightcap',
+            'round_glasses', 'star_shades', 'rosy_cheeks',
+            'red_scarf', 'polka_bowtie', 'tiny_backpack',
+            'cap', 'beanie', 'beret', 'headphones', 'wizard', 'crown',
+            'sweatshirt', 'vest', 'overall', 'kimono', 'cape', 'suit',
+            'glasses', 'pencil', 'coffee', 'book', 'lamp', 'globe', 'star'
+          ];
+          
+          return (
+            <>
+              {character?.hat && character.hat !== 'none' && !VECTORS.includes(character.hat) && (
+                <motion.div 
+                  initial={{ scale: 0, y: 20 }} 
+                  animate={{ scale: 1, y: size === 'sm' ? -25 : -50 }} 
+                  className="absolute z-20 top-1/2"
+                >
+                  <div className={`${getItemColor(character.hat, 'hat')} p-1.5 rounded-xl border-2 border-white shadow-lg`}>
+                    {getItemIcon(character.hat, 'hat')}
+                  </div>
+                </motion.div>
+              )}
 
-        {character?.outfit && character.outfit !== 'none' && (
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.8 }} 
-            animate={{ opacity: 1, scale: 1 }} 
-            className="absolute bottom-4 z-10"
-          >
-            <div className={`${getItemColor(character.outfit, 'outfit')}/90 backdrop-blur-sm px-3 py-1 rounded-full text-[8.5px] font-black text-white uppercase tracking-[0.2em] border border-white/20 shadow-lg`}>
-              {character.outfit.replace('-', ' ')}
-            </div>
-          </motion.div>
-        )}
+              {character?.outfit && character.outfit !== 'none' && !VECTORS.includes(character.outfit) && (
+                <motion.div 
+                  initial={{ opacity: 0, scale: 0.8 }} 
+                  animate={{ opacity: 1, scale: 1 }} 
+                  className="absolute bottom-4 z-10"
+                >
+                  <div className={`${getItemColor(character.outfit, 'outfit')}/90 backdrop-blur-sm px-3 py-1 rounded-full text-[8.5px] font-black text-white uppercase tracking-[0.2em] border border-white/20 shadow-lg`}>
+                    {character.outfit.replace('-', ' ')}
+                  </div>
+                </motion.div>
+              )}
 
-        {character?.accessory && character.accessory !== 'none' && (
-          <motion.div 
-            initial={{ x: 20, opacity: 0 }} 
-            animate={{ x: size === 'sm' ? 25 : 50, opacity: 1 }} 
-            className="absolute z-20"
-          >
-            <div className={`${getItemColor(character.accessory, 'accessory')} p-1.5 rounded-full border-2 border-white shadow-md`}>
-              {getItemIcon(character.accessory, 'accessory')}
-            </div>
-          </motion.div>
-        )}
+              {character?.accessory && character.accessory !== 'none' && !VECTORS.includes(character.accessory) && (
+                <motion.div 
+                  initial={{ x: 20, opacity: 0 }} 
+                  animate={{ x: size === 'sm' ? 25 : 50, opacity: 1 }} 
+                  className="absolute z-20"
+                >
+                  <div className={`${getItemColor(character.accessory, 'accessory')} p-1.5 rounded-full border-2 border-white shadow-md`}>
+                    {getItemIcon(character.accessory, 'accessory')}
+                  </div>
+                </motion.div>
+              )}
+            </>
+          );
+        })()}
       </AnimatePresence>
     </div>
   );

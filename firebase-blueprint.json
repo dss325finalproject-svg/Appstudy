@@ -16,7 +16,10 @@
             "base": { "type": "string" },
             "hat": { "type": "string" },
             "outfit": { "type": "string" },
-            "accessory": { "type": "string" }
+            "accessory": { "type": "string" },
+            "headwear": { "type": "string" },
+            "eyewear": { "type": "string" },
+            "neckwear": { "type": "string" }
           }
         },
         "inventory": {
@@ -60,11 +63,14 @@
     },
     "Room": {
       "title": "Room",
-      "description": "A private study room",
+      "description": "A study room (public or private)",
       "type": "object",
       "properties": {
         "name": { "type": "string" },
-        "password": { "type": "string", "description": "Up to 10 characters" },
+        "password": { "type": "string", "description": "4-digit PIN or empty for public" },
+        "isPrivate": { "type": "boolean", "description": "Whether the room is private" },
+        "inviteToken": { "type": "string", "description": "Token for one-click bypass of password" },
+        "tag": { "type": "string", "description": "Subject/Major category tag" },
         "creatorId": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -83,6 +89,43 @@
         "lastActive": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "points", "timeSpent"]
+    },
+    "RoomKnock": {
+      "title": "RoomKnock",
+      "description": "A request to join a private room",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "denied"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "status"]
+    },
+    "RoomMessage": {
+      "title": "RoomMessage",
+      "description": "A message sent inside a study room",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "text": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "character": {
+          "type": "object",
+          "properties": {
+            "base": { "type": "string" },
+            "hat": { "type": "string" },
+            "outfit": { "type": "string" },
+            "accessory": { "type": "string" },
+            "headwear": { "type": "string" },
+            "eyewear": { "type": "string" },
+            "neckwear": { "type": "string" }
+          }
+        }
+      },
+      "required": ["userId", "userName", "text"]
     }
   },
   "firestore": {
@@ -116,6 +159,14 @@
     "/rooms/{roomId}/members/{uid}": {
       "schema": "RoomMember",
       "description": "Members of a specific room"
+    },
+    "/rooms/{roomId}/knocks/{uid}": {
+      "schema": "RoomKnock",
+      "description": "Requests to join a private room"
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": "RoomMessage",
+      "description": "Messages sent inside a specific room"
     }
   }
 }

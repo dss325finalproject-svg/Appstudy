@@ -54,7 +54,10 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'password', 'creatorId', 'createdAt']) &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 60 &&
              data.password is string && data.password.size() <= 12 &&
-             data.creatorId == request.auth.uid;
+             data.creatorId == request.auth.uid &&
+             (!('isPrivate' in data) || data.isPrivate is bool) &&
+             (!('inviteToken' in data) || (data.inviteToken is string && data.inviteToken.size() <= 64)) &&
+             (!('tag' in data) || (data.tag is string && data.tag.size() <= 60));
     }
 
     function isValidRoomMember(data) {
@@ -62,6 +65,12 @@ service cloud.firestore {
              data.uid == request.auth.uid &&
              data.points is number &&
              data.timeSpent is number;
+    }
+
+    function isValidRoomMessage(data) {
+      return data.userId == request.auth.uid &&
+             data.userName is string && data.userName.size() > 0 &&
+             data.text is string && data.text.size() > 0 && data.text.size() <= 1000;
     }
 
     // ===============================================================
@@ -103,6 +112,19 @@ service cloud.firestore {
         allow list: if isSignedIn();
         allow create, update: if isValidId(memberId) && isOwner(memberId) && isValidRoomMember(incoming());
         allow delete: if isValidId(memberId) && isOwner(memberId);
+      }
+
+      match /knocks/{userId} {
+        allow get: if isSignedIn();
+        allow list: if isSignedIn();
+        allow create: if isValidId(userId) && isOwner(userId);
+        allow update, delete: if isValidId(userId) && (isOwner(userId) || get(/databases/$(database)/documents/rooms/$(roomId)).data.creatorId == request.auth.uid);
+      }
+
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+        allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
       }
     }
 
